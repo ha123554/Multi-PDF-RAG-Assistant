@@ -5,30 +5,18 @@ from src.text_splitter import split_documents
 from src.embeddings import (
     create_vector_store,
     save_vector_store,
-    load_vector_store,
-    vector_store_exists,
 )
 
 
 def create_knowledge_base(pdf_paths, website_urls):
 
-    # ==========================
-    # Check if Vector DB Exists
-    # ==========================
-
-    if vector_store_exists():
-
-            import shutil
-
-            shutil.rmtree("vector_db")
-
     print("Creating new Knowledge Base...")
 
     all_documents = []
 
-    # ==========================
-    # Load PDF Documents
-    # ==========================
+    # ==========================================
+    # Load PDFs
+    # ==========================================
 
     for pdf in pdf_paths:
 
@@ -36,9 +24,9 @@ def create_knowledge_base(pdf_paths, website_urls):
 
         all_documents.extend(documents)
 
-    # ==========================
-    # Load Website Documents
-    # ==========================
+    # ==========================================
+    # Load Websites
+    # ==========================================
 
     for url in website_urls:
 
@@ -51,9 +39,9 @@ def create_knowledge_base(pdf_paths, website_urls):
         len(all_documents)
     )
 
-    # ==========================
-    # Split into Chunks
-    # ==========================
+    # ==========================================
+    # Split Documents
+    # ==========================================
 
     chunks = split_documents(
         all_documents
@@ -64,22 +52,24 @@ def create_knowledge_base(pdf_paths, website_urls):
         len(chunks)
     )
 
-    # ==========================
+    # ==========================================
     # Create FAISS Vector Store
-    # ==========================
+    # ==========================================
 
     vector_store = create_vector_store(
         chunks
     )
 
-    # ==========================
+    # ==========================================
     # Save Vector Database
-    # ==========================
+    # ==========================================
 
     save_vector_store(
         vector_store
     )
 
-    print("Knowledge Base Created Successfully!")
+    print(
+        "Knowledge Base Created Successfully!"
+    )
 
     return vector_store
