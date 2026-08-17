@@ -12,7 +12,7 @@ st.set_page_config(
     layout="wide"
 )
 
-API_URL = "https://atomcamp-ai-assistant.runsite.app"
+API_URL = "http://127.0.0.1:8080"
 
 
 # ==========================================
