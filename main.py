@@ -1,3 +1,4 @@
+
 from fastapi import (
     FastAPI,
     UploadFile,
@@ -32,7 +33,7 @@ from auth import (
 
 
 # ==========================================
-# FastAPI App
+# FastAPI APP
 # ==========================================
 
 app = FastAPI(
@@ -43,14 +44,14 @@ app = FastAPI(
 
 
 # ==========================================
-# Create Database Tables
+# CREATE DATABASE TABLES
 # ==========================================
 
 Base.metadata.create_all(bind=engine)
 
 
 # ==========================================
-# Request Model
+# REQUEST MODEL
 # ==========================================
 
 class ChatRequest(BaseModel):
@@ -58,7 +59,7 @@ class ChatRequest(BaseModel):
 
 
 # ==========================================
-# Home API
+# HOME API
 # ==========================================
 
 @app.get("/")
@@ -70,7 +71,7 @@ def home():
 
 
 # ==========================================
-# Login API
+# LOGIN API
 # ==========================================
 
 @app.post("/login")
@@ -113,8 +114,8 @@ async def login(
 
 
 # ==========================================
-# Register API
-# Normal Users Only
+# REGISTER API
+# NORMAL USERS ONLY
 # ==========================================
 
 @app.post("/register")
@@ -123,45 +124,85 @@ async def register(
     password: str = Form(...)
 ):
 
+    # --------------------------------------
+    # Clean username
+    # --------------------------------------
+
     username = username.strip()
 
     # --------------------------------------
-    # Validation
+    # Validate username
     # --------------------------------------
 
     if not username:
 
         raise HTTPException(
-            status_code=400,
+            status_code=status.HTTP_400_BAD_REQUEST,
             detail="Username is required."
         )
+
+    # --------------------------------------
+    # Validate password
+    # --------------------------------------
 
     if not password:
 
         raise HTTPException(
-            status_code=400,
+            status_code=status.HTTP_400_BAD_REQUEST,
             detail="Password is required."
         )
 
     # --------------------------------------
-    # Create Normal User
+    # bcrypt supports maximum 72 bytes
     # --------------------------------------
 
-    user = create_user(
-        username,
-        password
-    )
+    if len(password.encode("utf-8")) > 72:
+
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=(
+                "Password is too long. "
+                "Please use a password of 72 bytes or fewer."
+            )
+        )
 
     # --------------------------------------
-    # Username Already Exists
+    # Create user
+    # --------------------------------------
+
+    try:
+
+        user = create_user(
+            username,
+            password
+        )
+
+    except Exception as e:
+
+        print(
+            f"ERROR while creating user: "
+            f"{type(e).__name__}: {e}"
+        )
+
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Unable to create user."
+        )
+
+    # --------------------------------------
+    # Username already exists
     # --------------------------------------
 
     if user is None:
 
         raise HTTPException(
-            status_code=400,
+            status_code=status.HTTP_400_BAD_REQUEST,
             detail="Username already exists."
         )
+
+    # --------------------------------------
+    # Success
+    # --------------------------------------
 
     return {
         "message": "User registered successfully.",
@@ -171,12 +212,12 @@ async def register(
 
 
 # ==========================================
-# Upload API
+# UPLOAD API
 # ADMIN ONLY
 # ==========================================
 
 @app.post("/upload")
-async def upload_files(
+def upload_files(
 
     files: Optional[List[UploadFile]] = File(None),
 
@@ -188,6 +229,10 @@ async def upload_files(
 
 ):
 
+    # --------------------------------------
+    # Create uploads directory
+    # --------------------------------------
+
     os.makedirs(
         "uploads",
         exist_ok=True
@@ -196,31 +241,70 @@ async def upload_files(
     pdf_paths = []
 
     # --------------------------------------
-    # Save PDFs
+    # Save uploaded PDFs
     # --------------------------------------
 
     if files:
 
         for file in files:
 
+            # Skip empty files
+            if not file.filename:
+                continue
+
+            # Only allow PDF
+            if not file.filename.lower().endswith(".pdf"):
+
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail=(
+                        f"Only PDF files are allowed: "
+                        f"{file.filename}"
+                    )
+                )
+
             file_path = os.path.join(
                 "uploads",
                 file.filename
             )
 
-            with open(
-                file_path,
-                "wb"
-            ) as buffer:
+            try:
 
-                shutil.copyfileobj(
-                    file.file,
-                    buffer
+                with open(
+                    file_path,
+                    "wb"
+                ) as buffer:
+
+                    shutil.copyfileobj(
+                        file.file,
+                        buffer
+                    )
+
+                pdf_paths.append(
+                    file_path
                 )
 
-            pdf_paths.append(
-                file_path
-            )
+            except Exception as e:
+
+                print(
+                    f"ERROR saving file: "
+                    f"{type(e).__name__}: {e}"
+                )
+
+                raise HTTPException(
+                    status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                    detail=(
+                        f"Failed to save "
+                        f"{file.filename}"
+                    )
+                )
+
+            finally:
+
+                try:
+                    file.file.close()
+                except Exception:
+                    pass
 
     # --------------------------------------
     # Website URL
@@ -228,54 +312,70 @@ async def upload_files(
 
     website_urls = []
 
-    if website_url.strip():
+    if website_url and website_url.strip():
 
         website_urls.append(
             website_url.strip()
         )
 
     # --------------------------------------
-    # Validation
+    # Validate input
     # --------------------------------------
 
     if not pdf_paths and not website_urls:
 
-        return {
-            "status": "error",
-            "message":
-                "Please upload at least one PDF or enter a Website URL."
-        }
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=(
+                "Please upload at least one PDF "
+                "or enter a Website URL."
+            )
+        )
 
     # --------------------------------------
-    # Create Knowledge Base
+    # Create knowledge base
     # --------------------------------------
 
-    create_knowledge_base(
-        pdf_paths=pdf_paths,
-        website_urls=website_urls
-    )
+    try:
+
+        create_knowledge_base(
+            pdf_paths=pdf_paths,
+            website_urls=website_urls
+        )
+
+    except Exception as e:
+
+        print(
+            "ERROR while creating knowledge base: "
+            f"{type(e).__name__}: {e}"
+        )
+
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=(
+                "Knowledge base creation failed: "
+                f"{str(e)}"
+            )
+        )
+
+    # --------------------------------------
+    # Success
+    # --------------------------------------
 
     return {
-
         "status": "success",
-
-        "message":
-            "Knowledge Base Created Successfully.",
-
+        "message": "Knowledge Base Created Successfully.",
         "uploaded_files": [
-
             os.path.basename(path)
-
             for path in pdf_paths
         ],
-
         "website_urls": website_urls
     }
 
 
 # ==========================================
-# Chat API
-# Logged-in Users Only
+# CHAT API
+# LOGGED-IN USERS ONLY
 # ==========================================
 
 @app.post("/chat")
@@ -289,8 +389,39 @@ async def chat(
 
 ):
 
-    result = ask_question(
-        request.question
-    )
+    # --------------------------------------
+    # Validate question
+    # --------------------------------------
 
-    return result
+    if not request.question.strip():
+
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Question cannot be empty."
+        )
+
+    # --------------------------------------
+    # Ask question
+    # --------------------------------------
+
+    try:
+
+        result = ask_question(
+            request.question
+        )
+
+        return result
+
+    except Exception as e:
+
+        print(
+            f"ERROR while answering question: "
+            f"{type(e).__name__}: {e}"
+        )
+
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=(
+                "Failed to process your question."
+            )
+        )
