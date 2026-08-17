@@ -29,11 +29,19 @@ def get_embeddings():
 
 def create_vector_store(chunks):
 
+    if not chunks:
+        raise ValueError(
+            "No documents/chunks were found to create embeddings."
+        )
+
     embeddings = get_embeddings()
 
-    print(f"Creating embeddings for {len(chunks)} chunks...")
+    print(
+        f"Creating embeddings for {len(chunks)} chunks..."
+    )
 
-    batch_size = 50
+    # Smaller batches reduce request pressure
+    batch_size = 10
 
     vector_store = None
 
@@ -41,9 +49,15 @@ def create_vector_store(chunks):
 
         batch = chunks[i:i + batch_size]
 
+        start = i + 1
+        end = min(
+            i + batch_size,
+            len(chunks)
+        )
+
         print(
             f"Embedding chunks "
-            f"{i + 1} to {min(i + batch_size, len(chunks))} "
+            f"{start} to {end} "
             f"of {len(chunks)}"
         )
 
@@ -66,21 +80,41 @@ def create_vector_store(chunks):
 
         except Exception as e:
 
+            error_message = str(e)
+
             print(
                 f"❌ Error while embedding batch "
-                f"{i + 1}-{min(i + batch_size, len(chunks))}"
+                f"{start}-{end}: {error_message}"
             )
 
-            raise e
+            # Gemini quota error
+            if (
+                "RESOURCE_EXHAUSTED" in error_message
+                or "429" in error_message
+                or "quota" in error_message.lower()
+            ):
+
+                raise RuntimeError(
+                    "Gemini embedding quota has been exceeded. "
+                    "Please wait for the quota to reset or "
+                    "use a Gemini API plan with available "
+                    "embedding quota."
+                ) from e
+
+            raise
 
         # Wait between batches
-        if i + batch_size < len(chunks):
+        if end < len(chunks):
 
-            print("Waiting before next batch...")
+            print(
+                "Waiting 35 seconds before next batch..."
+            )
 
             time.sleep(35)
 
-    print("✅ All embeddings created!")
+    print(
+        "✅ All embeddings created!"
+    )
 
     return vector_store
 
@@ -91,6 +125,11 @@ def create_vector_store(chunks):
 
 def save_vector_store(vector_store):
 
+    if vector_store is None:
+        raise ValueError(
+            "Cannot save an empty vector store."
+        )
+
     os.makedirs(
         VECTOR_DB_PATH,
         exist_ok=True
@@ -100,7 +139,9 @@ def save_vector_store(vector_store):
         VECTOR_DB_PATH
     )
 
-    print("✅ Vector Database Saved!")
+    print(
+        "✅ Vector Database Saved!"
+    )
 
 
 # ==========================================
@@ -117,7 +158,9 @@ def load_vector_store():
         allow_dangerous_deserialization=True
     )
 
-    print("✅ Vector Database Loaded!")
+    print(
+        "✅ Vector Database Loaded!"
+    )
 
     return vector_store
 

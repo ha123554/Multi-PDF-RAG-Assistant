@@ -14,7 +14,7 @@ def load_website_data(base_url):
 
         pages = get_public_links(
             base_url,
-            limit=10
+            limit=3
         )
 
     except Exception as e:
