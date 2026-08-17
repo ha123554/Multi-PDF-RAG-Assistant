@@ -605,9 +605,25 @@ with st.sidebar:
 
                 if response.status_code == 200:
 
-                    st.success(
-                        "Knowledge Base Created Successfully!"
-                    )
+                     result = response.json()
+
+                     if result.get("status") == "processing":
+
+                            st.success(
+                                  "Files uploaded successfully!"
+                            )
+
+                            st.info(
+                               "Knowledge Base creation has started "
+                               "in the background. Please wait for "
+                              "processing to complete."
+                                  )
+
+                     else:
+
+                                   st.success(
+                                        "Knowledge Base Created Successfully!"
+                                     )
 
                 elif response.status_code == 401:
 

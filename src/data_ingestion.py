@@ -8,9 +8,14 @@ from src.embeddings import (
 )
 
 
-def create_knowledge_base(pdf_paths, website_urls):
+def create_knowledge_base(
+    pdf_paths,
+    website_urls
+):
 
-    print("Creating new Knowledge Base...")
+    print(
+        "Creating new Knowledge Base..."
+    )
 
     all_documents = []
 
@@ -20,9 +25,15 @@ def create_knowledge_base(pdf_paths, website_urls):
 
     for pdf in pdf_paths:
 
+        print(
+            f"Loading PDF: {pdf}"
+        )
+
         documents = load_pdf(pdf)
 
-        all_documents.extend(documents)
+        all_documents.extend(
+            documents
+        )
 
     # ==========================================
     # Load Websites
@@ -30,14 +41,32 @@ def create_knowledge_base(pdf_paths, website_urls):
 
     for url in website_urls:
 
-        documents = load_website_data(url)
+        print(
+            f"Loading website: {url}"
+        )
 
-        all_documents.extend(documents)
+        documents = load_website_data(
+            url
+        )
+
+        all_documents.extend(
+            documents
+        )
 
     print(
-        "Total Documents:",
-        len(all_documents)
+        f"Total Documents: "
+        f"{len(all_documents)}"
     )
+
+    # ==========================================
+    # Validate documents
+    # ==========================================
+
+    if not all_documents:
+
+        raise ValueError(
+            "No documents were loaded."
+        )
 
     # ==========================================
     # Split Documents
@@ -48,9 +77,15 @@ def create_knowledge_base(pdf_paths, website_urls):
     )
 
     print(
-        "Total Chunks:",
-        len(chunks)
+        f"Total Chunks: "
+        f"{len(chunks)}"
     )
+
+    if not chunks:
+
+        raise ValueError(
+            "No chunks were created."
+        )
 
     # ==========================================
     # Create FAISS Vector Store

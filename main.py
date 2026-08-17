@@ -6,7 +6,8 @@ from fastapi import (
     Form,
     Depends,
     HTTPException,
-    status
+    status,
+    BackgroundTasks
 )
 
 from fastapi.security import OAuth2PasswordRequestForm
@@ -219,6 +220,8 @@ async def register(
 @app.post("/upload")
 def upload_files(
 
+    background_tasks: BackgroundTasks,
+
     files: Optional[List[UploadFile]] = File(None),
 
     website_url: str = Form(""),
@@ -228,6 +231,143 @@ def upload_files(
     )
 
 ):
+
+    # ==========================================
+    # Create uploads directory
+    # ==========================================
+
+    os.makedirs(
+        "uploads",
+        exist_ok=True
+    )
+
+    pdf_paths = []
+
+    # ==========================================
+    # Save uploaded PDFs
+    # ==========================================
+
+    if files:
+
+        for file in files:
+
+            # Skip empty files
+            if not file.filename:
+                continue
+
+            # Only allow PDF
+            if not file.filename.lower().endswith(".pdf"):
+
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail=(
+                        f"Only PDF files are allowed: "
+                        f"{file.filename}"
+                    )
+                )
+
+            # Create safe filename
+            filename = os.path.basename(
+                file.filename
+            )
+
+            file_path = os.path.join(
+                "uploads",
+                filename
+            )
+
+            try:
+
+                with open(
+                    file_path,
+                    "wb"
+                ) as buffer:
+
+                    shutil.copyfileobj(
+                        file.file,
+                        buffer
+                    )
+
+                pdf_paths.append(
+                    file_path
+                )
+
+            except Exception as e:
+
+                print(
+                    f"ERROR saving file: "
+                    f"{type(e).__name__}: {e}"
+                )
+
+                raise HTTPException(
+                    status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                    detail=(
+                        f"Failed to save "
+                        f"{file.filename}"
+                    )
+                )
+
+            finally:
+
+                try:
+                    file.file.close()
+
+                except Exception:
+                    pass
+
+    # ==========================================
+    # Website URL
+    # ==========================================
+
+    website_urls = []
+
+    if website_url and website_url.strip():
+
+        website_urls.append(
+            website_url.strip()
+        )
+
+    # ==========================================
+    # Validate input
+    # ==========================================
+
+    if not pdf_paths and not website_urls:
+
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=(
+                "Please upload at least one PDF "
+                "or enter a Website URL."
+            )
+        )
+
+    # ==========================================
+    # Start Knowledge Base Creation
+    # in Background
+    # ==========================================
+
+    background_tasks.add_task(
+        create_knowledge_base,
+        pdf_paths,
+        website_urls
+    )
+
+    # ==========================================
+    # Return Immediately
+    # ==========================================
+
+    return {
+        "status": "processing",
+        "message": (
+            "Files uploaded successfully. "
+            "Knowledge Base creation has started."
+        ),
+        "uploaded_files": [
+            os.path.basename(path)
+            for path in pdf_paths
+        ],
+        "website_urls": website_urls
+    }
 
     # --------------------------------------
     # Create uploads directory

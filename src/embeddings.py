@@ -17,7 +17,6 @@ VECTOR_DB_PATH = "vector_db"
 # ==========================================
 
 def get_embeddings():
-
     return GoogleGenerativeAIEmbeddings(
         model="models/gemini-embedding-001"
     )
@@ -40,7 +39,7 @@ def create_vector_store(chunks):
         f"Creating embeddings for {len(chunks)} chunks..."
     )
 
-    # Smaller batches reduce request pressure
+    # Keep batches reasonably small
     batch_size = 10
 
     vector_store = None
@@ -50,6 +49,7 @@ def create_vector_store(chunks):
         batch = chunks[i:i + batch_size]
 
         start = i + 1
+
         end = min(
             i + batch_size,
             len(chunks)
@@ -61,59 +61,68 @@ def create_vector_store(chunks):
             f"of {len(chunks)}"
         )
 
-        try:
+        max_retries = 3
 
-            batch_store = FAISS.from_documents(
-                batch,
-                embeddings
-            )
+        for attempt in range(max_retries):
 
-            if vector_store is None:
+            try:
 
-                vector_store = batch_store
-
-            else:
-
-                vector_store.merge_from(
-                    batch_store
+                batch_store = FAISS.from_documents(
+                    batch,
+                    embeddings
                 )
 
-        except Exception as e:
+                break
 
-            error_message = str(e)
+            except Exception as e:
 
-            print(
-                f"❌ Error while embedding batch "
-                f"{start}-{end}: {error_message}"
+                error_message = str(e)
+
+                print(
+                    f"Embedding error "
+                    f"(attempt {attempt + 1}/{max_retries}): "
+                    f"{error_message}"
+                )
+
+                # Gemini quota / rate limit
+                if (
+                    "RESOURCE_EXHAUSTED" in error_message
+                    or "429" in error_message
+                    or "quota" in error_message.lower()
+                    or "rate" in error_message.lower()
+                ):
+
+                    if attempt < max_retries - 1:
+
+                        wait_time = 30 * (attempt + 1)
+
+                        print(
+                            f"Waiting {wait_time} seconds "
+                            f"before retry..."
+                        )
+
+                        time.sleep(wait_time)
+
+                        continue
+
+                raise
+
+        # ----------------------------------
+        # Merge batch into vector store
+        # ----------------------------------
+
+        if vector_store is None:
+
+            vector_store = batch_store
+
+        else:
+
+            vector_store.merge_from(
+                batch_store
             )
-
-            # Gemini quota error
-            if (
-                "RESOURCE_EXHAUSTED" in error_message
-                or "429" in error_message
-                or "quota" in error_message.lower()
-            ):
-
-                raise RuntimeError(
-                    "Gemini embedding quota has been exceeded. "
-                    "Please wait for the quota to reset or "
-                    "use a Gemini API plan with available "
-                    "embedding quota."
-                ) from e
-
-            raise
-
-        # Wait between batches
-        if end < len(chunks):
-
-            print(
-                "Waiting 35 seconds before next batch..."
-            )
-
-            time.sleep(35)
 
     print(
-        "✅ All embeddings created!"
+        "All embeddings created successfully!"
     )
 
     return vector_store
@@ -126,6 +135,7 @@ def create_vector_store(chunks):
 def save_vector_store(vector_store):
 
     if vector_store is None:
+
         raise ValueError(
             "Cannot save an empty vector store."
         )
@@ -140,7 +150,7 @@ def save_vector_store(vector_store):
     )
 
     print(
-        "✅ Vector Database Saved!"
+        "Vector Database Saved!"
     )
 
 
@@ -159,7 +169,7 @@ def load_vector_store():
     )
 
     print(
-        "✅ Vector Database Loaded!"
+        "Vector Database Loaded!"
     )
 
     return vector_store
