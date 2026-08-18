@@ -21,3 +21,6 @@ python-jose[cryptography]
 passlib[bcrypt]
 
 bcrypt==4.3.0
+
+streamlit
+requests==2.34.2
